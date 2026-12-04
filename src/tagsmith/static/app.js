@@ -39,6 +39,15 @@ const state = {
   loadingFolders: new Set(),
   folderErrors: new Map(),
   filterCollapsed: new Set(),
+  searchTree: new Map(),
+  searchLoading: false,
+  searchError: "",
+  searchTotal: 0,
+  searchLimit: 200,
+  searchSkipped: 0,
+  searchRequest: 0,
+  searchController: null,
+  searchTimer: null,
   artwork: undefined,
   draftSaved: false,
   coverURL: null,
@@ -62,7 +71,7 @@ function node(tag, attrs = {}, ...children) {
   return element;
 }
 
-async function api(url, payload) {
+async function api(url, payload, extraOptions = {}) {
   const options =
     payload === undefined
       ? {}
@@ -74,7 +83,7 @@ async function api(url, payload) {
           },
           body: JSON.stringify(payload),
         };
-  const response = await fetch(url, options);
+  const response = await fetch(url, { ...options, ...extraOptions });
   const data = await response.json();
   if (!response.ok)
     throw new Error(data.error || "The request could not be completed.");
@@ -193,18 +202,14 @@ async function loadFolder(path = "", offset = 0, force = false, options = {}) {
 }
 
 function renderFolders() {
-  const query = $("#folder-search").value.toLocaleLowerCase();
-  const matches = (folder) =>
-    !query ||
-    folder.path.toLocaleLowerCase().includes(query) ||
-    (state.folders.get(folder.path) || []).some(matches);
+  const query = $("#folder-search").value.trim();
+  const folders = query ? state.searchTree : state.folders;
   const branch = (folder) => {
-    const children = state.folders.get(folder.path);
+    const children = folders.get(folder.path);
     const expanded =
       !state.filterCollapsed.has(folder.path) &&
-      (state.expanded.has(folder.path) ||
-        Boolean(query && children?.some(matches)));
-    const loading = state.loadingFolders.has(folder.path);
+      (state.expanded.has(folder.path) || Boolean(query && children?.length));
+    const loading = !query && state.loadingFolders.has(folder.path);
     const leaf = children?.length === 0;
     const toggle = node(
       "button",
@@ -239,7 +244,7 @@ function renderFolders() {
         item.append(
           node("p", { class: "tree-message", role: "status" }, "Loading…"),
         );
-      else if (state.folderErrors.has(folder.path))
+      else if (!query && state.folderErrors.has(folder.path))
         item.append(
           node(
             "p",
@@ -248,7 +253,7 @@ function renderFolders() {
           ),
         );
       else if (children?.length)
-        item.append(node("ul", {}, ...children.filter(matches).map(branch)));
+        item.append(node("ul", {}, ...children.map(branch)));
     }
     return item;
   };
@@ -259,16 +264,110 @@ function renderFolders() {
       branch({ name: "Music library", path: "" }),
     ),
   );
-  if (query && !(state.folders.get("") || []).some(matches))
-    $("#folders").append(
-      node("p", { class: "muted" }, "No matching loaded folders."),
-    );
+  if (query) {
+    if (state.searchLoading)
+      $("#folders").replaceChildren(
+        node(
+          "p",
+          { class: "tree-message", role: "status" },
+          "Searching folders…",
+        ),
+      );
+    else if (state.searchError)
+      $("#folders").replaceChildren(
+        node(
+          "p",
+          { class: "tree-message error-text", role: "alert" },
+          state.searchError,
+        ),
+      );
+    else if (!state.searchTotal)
+      $("#folders").append(
+        node("p", { class: "muted" }, "No matching folders."),
+      );
+    else if (state.searchTotal > state.searchLimit)
+      $("#folders").prepend(
+        node(
+          "p",
+          { class: "muted", role: "status" },
+          `Showing ${state.searchLimit} of ${state.searchTotal} matching folders. Refine your search.`,
+        ),
+      );
+    if (state.searchSkipped)
+      $("#folders").append(
+        node(
+          "p",
+          { class: "muted" },
+          `${state.searchSkipped} unreadable folder${state.searchSkipped === 1 ? " was" : "s were"} skipped.`,
+        ),
+      );
+  }
   $("#up-button").disabled = !state.path;
   $("#folder-location").textContent =
     state.path.split("/").at(-1) || "Library root";
 }
 
+async function searchFolders(refresh = false) {
+  const query = $("#folder-search").value.trim();
+  const request = ++state.searchRequest;
+  state.searchController?.abort();
+  clearTimeout(state.searchTimer);
+  state.filterCollapsed.clear();
+  state.searchTree = new Map();
+  state.searchTotal = 0;
+  state.searchSkipped = 0;
+  state.searchError = "";
+  state.searchLoading = Boolean(query);
+  renderFolders();
+  if (!query) return;
+  const controller = new AbortController();
+  state.searchController = controller;
+  try {
+    const results = await api(
+      `/api/folders/search?q=${encodeURIComponent(query)}${refresh ? "&refresh=1" : ""}`,
+      undefined,
+      { signal: controller.signal },
+    );
+    if (request !== state.searchRequest) return;
+    const tree = new Map([["", []]]);
+    const seen = new Set();
+    for (const folder of results.folders) {
+      const parts = folder.path.split("/");
+      for (let i = 0; i < parts.length; i++) {
+        const path = parts.slice(0, i + 1).join("/");
+        const parent = parts.slice(0, i).join("/");
+        if (!seen.has(path)) {
+          if (!tree.has(parent)) tree.set(parent, []);
+          tree.get(parent).push({ name: parts[i], path });
+          tree.set(path, []);
+          seen.add(path);
+        }
+      }
+    }
+    state.searchTree = tree;
+    state.searchTotal = results.total;
+    state.searchLimit = results.limit;
+    state.searchSkipped = results.skipped;
+  } catch (exception) {
+    if (request !== state.searchRequest || exception.name === "AbortError")
+      return;
+    state.searchError = exception.message;
+  } finally {
+    if (request === state.searchRequest) {
+      state.searchLoading = false;
+      renderFolders();
+    }
+  }
+}
+
 async function toggleFolder(path, expanded = state.expanded.has(path)) {
+  if ($("#folder-search").value.trim()) {
+    if (expanded) state.filterCollapsed.add(path);
+    else state.filterCollapsed.delete(path);
+    renderFolders();
+    focusFolderToggle(path);
+    return;
+  }
   if (expanded) {
     state.expanded.delete(path);
     if ($("#folder-search").value) state.filterCollapsed.add(path);
@@ -755,13 +854,23 @@ $("#up-button").addEventListener("click", () =>
   loadFolder(state.path.split("/").slice(0, -1).join("/")),
 );
 $("#folder-search").addEventListener("input", () => {
+  state.searchRequest++;
+  state.searchController?.abort();
+  clearTimeout(state.searchTimer);
   state.filterCollapsed.clear();
+  state.searchLoading = Boolean($("#folder-search").value.trim());
+  state.searchTree = new Map();
+  state.searchTotal = 0;
+  state.searchError = "";
+  state.searchSkipped = 0;
   renderFolders();
+  state.searchTimer = setTimeout(() => searchFolders(), 250);
 });
 $("#track-search").addEventListener("input", renderTracks);
-$("#refresh-button").addEventListener("click", () =>
-  loadFolder(state.path, state.offset),
-);
+$("#refresh-button").addEventListener("click", async () => {
+  await loadFolder(state.path, state.offset);
+  if ($("#folder-search").value.trim()) await searchFolders(true);
+});
 $("#previous-page").addEventListener("click", () =>
   loadFolder(state.path, Math.max(0, state.offset - state.page.limit)),
 );
