@@ -4,6 +4,8 @@ import hashlib
 import io
 import os
 import re
+import threading
+import time
 from pathlib import Path
 
 import mutagen
@@ -24,6 +26,9 @@ class Library:
         self.root = Path(root).resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("Music directory must be a directory")
+        self._folder_index = None
+        self._folder_index_time = 0
+        self._folder_index_lock = threading.Lock()
 
     def path(self, relative="", audio=False):
         if not isinstance(relative, str) or "\x00" in relative or "\\" in relative:
@@ -103,6 +108,24 @@ class Library:
         ]
         folders.sort(key=lambda entry: entry["name"].casefold())
         return {"path": self.relative(folder), "folders": folders}
+
+    def search_folders(self, query, refresh=False, limit=200):
+        if not isinstance(query, str) or not query.strip() or len(query) > 200 or "\x00" in query:
+            raise BadRequest("Enter a folder name or path up to 200 characters")
+        query = query.strip()
+        with self._folder_index_lock:
+            if refresh or self._folder_index is None or time.monotonic() - self._folder_index_time > 60:
+                directories, skipped = [], []
+                for parent, names, _ in os.walk(self.root, followlinks=False, onerror=skipped.append):
+                    names[:] = [name for name in names if not name.startswith(".") and not (Path(parent) / name).is_symlink()]
+                    directories.extend(self.relative(Path(parent) / name) for name in names)
+                directories.sort(key=str.casefold)
+                self._folder_index = (directories, len(skipped))
+                self._folder_index_time = time.monotonic()
+            directories, skipped = self._folder_index
+            matches = [path for path in directories if query.casefold() in path.casefold()]
+        return {"query": query, "folders": [{"path": path, "name": path.rsplit("/", 1)[-1]} for path in matches[:limit]],
+                "total": len(matches), "limit": limit, "skipped": skipped}
 
     def validate_changes(self, changes):
         if not isinstance(changes, dict) or not changes or set(changes) - set(FIELDS):

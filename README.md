@@ -116,8 +116,11 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
 ## Editing and recovery
 
-- The folder sidebar is an expandable tree. Branches load on demand; filtering
-  searches loaded folder names and paths. Selecting a folder preserves the tree.
+- The folder sidebar is an expandable tree. Search scans folder names and paths
+  throughout the library, including collapsed branches, and shows matches with
+  their ancestors. No audio files are opened to search. The directory index is
+  cached for up to a minute; Refresh rebuilds it. Up to 200 matches are shown.
+  Clearing search restores the normal tree and its expansion state.
 - Drag the divider beside either side panel to resize it. Widths are remembered
   in this browser. The focused divider also accepts arrow keys (Shift for larger
   steps), Home/End, and double-click to reset. Narrow screens stack the editor.

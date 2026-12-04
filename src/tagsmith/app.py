@@ -77,6 +77,10 @@ def create_app(music, data):
     def folders():
         return jsonify(library.folders(request.args.get("path", "")))
 
+    @app.get("/api/folders/search")
+    def search_folders():
+        return jsonify(library.search_folders(request.args.get("q"), refresh=request.args.get("refresh") == "1"))
+
     @app.get("/api/audio")
     def audio():
         return send_file(library.path(request.args.get("path"), audio=True), conditional=True)
