@@ -13,7 +13,7 @@ from ._version import __version__
 
 def create_app(music, data):
     app = Flask(__name__)
-    app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = 12 * 1024 * 1024
     library = Library(music)
     data_path = Path(data).resolve()
     if data_path.is_relative_to(library.root) or library.root.is_relative_to(data_path):
@@ -73,6 +73,10 @@ def create_app(music, data):
         with store.lock:
             return jsonify(library.browse(request.args.get("path", ""), offset, limit))
 
+    @app.get("/api/folders")
+    def folders():
+        return jsonify(library.folders(request.args.get("path", "")))
+
     @app.get("/api/audio")
     def audio():
         return send_file(library.path(request.args.get("path"), audio=True), conditional=True)
@@ -90,6 +94,15 @@ def create_app(music, data):
         if not isinstance(value, dict):
             raise BadRequest("Expected a JSON object")
         return value
+
+    @app.post("/api/artwork")
+    def upload_artwork():
+        return jsonify(store.upload_artwork(body().get("data")))
+
+    @app.get("/api/artwork/<asset_id>")
+    def artwork_asset(asset_id):
+        content, metadata = store.artwork(asset_id)
+        return send_file(io.BytesIO(content), mimetype=metadata["mime"])
 
     @app.post("/api/preview")
     def preview():

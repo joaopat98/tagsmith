@@ -1,6 +1,7 @@
 """Filesystem boundary and format-independent metadata handling."""
 import base64
 import hashlib
+import io
 import os
 import re
 from pathlib import Path
@@ -90,6 +91,19 @@ class Library:
         return {"path": self.relative(folder), "folders": folders, "tracks": tracks,
                 "total": len(files), "offset": offset, "limit": limit}
 
+    def folders(self, relative=""):
+        """List just one directory level without opening audio or descending into it."""
+        folder = self.path(relative)
+        if not folder.is_dir():
+            raise BadRequest("Choose a folder")
+        folders = [
+            {"name": entry.name, "path": self.relative(entry)}
+            for entry in folder.iterdir()
+            if not entry.name.startswith(".") and not entry.is_symlink() and entry.is_dir()
+        ]
+        folders.sort(key=lambda entry: entry["name"].casefold())
+        return {"path": self.relative(folder), "folders": folders}
+
     def validate_changes(self, changes):
         if not isinstance(changes, dict) or not changes or set(changes) - set(FIELDS):
             raise BadRequest("Choose supported fields to change")
@@ -121,7 +135,7 @@ class Library:
                 del audio[key]
         audio.save()
 
-    def cover(self, path):
+    def embedded_cover(self, path):
         raw = mutagen.File(path)
         if raw is not None:
             if getattr(raw, "pictures", None):
@@ -137,8 +151,71 @@ class Library:
                 if "metadata_block_picture" in raw.tags:
                     pic = Picture(base64.b64decode(raw.tags["metadata_block_picture"][0]))
                     return pic.data, pic.mime
+                if "coverart" in raw.tags:
+                    return base64.b64decode(raw.tags["coverart"][0]), raw.tags.get("coverartmime", ["image/jpeg"])[0]
+                if "Cover Art (Front)" in raw.tags:
+                    value = raw.tags["Cover Art (Front)"].value
+                    name, content = value.split(b"\x00", 1)
+                    return content, "image/png" if name.lower().endswith(b".png") else "image/jpeg"
+        return None
+
+    def cover(self, path):
+        embedded = self.embedded_cover(path)
+        if embedded:
+            return embedded
         for name in ("cover.jpg", "folder.jpg", "front.jpg", "cover.png", "folder.png"):
             candidate = path.parent / name
             if candidate.exists() and not candidate.is_symlink() and candidate.stat().st_size < 15_000_000:
                 return candidate.read_bytes(), "image/png" if name.endswith("png") else "image/jpeg"
         raise NotFound("No cover artwork")
+
+    def write_artwork(self, path, artwork):
+        """Set embedded cover artwork, or remove it. Folder images are never changed."""
+        from mutagen.apev2 import APEBinaryValue
+        from mutagen.id3 import APIC
+        from mutagen.mp4 import MP4Cover
+        from PIL import Image
+
+        picture = None
+        if artwork:
+            content, mime = artwork
+            picture = Picture()
+            picture.type, picture.mime, picture.data = 3, mime, content
+            with Image.open(io.BytesIO(content)) as image:
+                picture.width, picture.height = image.size
+                picture.depth = len(image.getbands()) * (16 if image.mode.startswith("I;16") else 8)
+
+        audio = mutagen.File(path)
+        if audio is None:
+            raise BadRequest("Cannot read this audio file")
+        if audio.tags is None:
+            audio.add_tags()
+        extension = path.suffix.lower()
+        if extension == ".mp3":
+            audio.tags.delall("APIC")
+            if artwork:
+                content, mime = artwork
+                audio.tags.add(APIC(mime=mime, type=3, desc="Front cover", data=content))
+        elif extension == ".flac":
+            audio.clear_pictures()
+            if artwork:
+                audio.add_picture(picture)
+        elif extension in (".m4a", ".m4b"):
+            audio.tags.pop("covr", None)
+            if artwork:
+                content, mime = artwork
+                audio.tags["covr"] = [MP4Cover(content, imageformat=MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG)]
+        elif extension in (".ogg", ".opus"):
+            for key in ("metadata_block_picture", "coverart", "coverartmime"):
+                if key in audio.tags:
+                    del audio.tags[key]
+            if artwork:
+                audio.tags["metadata_block_picture"] = [base64.b64encode(picture.write()).decode("ascii")]
+        elif extension == ".wv":
+            audio.tags.pop("Cover Art (Front)", None)
+            if artwork:
+                content, mime = artwork
+                audio.tags["Cover Art (Front)"] = APEBinaryValue((b"cover.png" if mime == "image/png" else b"cover.jpg") + b"\x00" + content)
+        else:
+            raise BadRequest("Artwork editing is not supported for this format")
+        audio.save()

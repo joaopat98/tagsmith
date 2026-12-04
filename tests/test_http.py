@@ -71,3 +71,17 @@ def test_page_and_static_assets_are_served(setup):
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/static/app.css").status_code == 200
     assert client.get("/api/health").json["status"] == "ok"
+
+
+def test_lazy_folder_listing_skips_audio_and_hides_nonfolders(setup, monkeypatch):
+    app, client, music, data = setup
+    (music / "Artist").mkdir()
+    (music / "Artist" / "Album").mkdir()
+    (music / ".hidden").mkdir()
+    def unexpected_audio_read(*args):
+        raise AssertionError("Expanding a tree branch must not read audio metadata")
+    monkeypatch.setattr(app.extensions["library"], "read", unexpected_audio_read)
+    assert client.get("/api/folders").json == {"path": "", "folders": [{"name": "Artist", "path": "Artist"}]}
+    assert client.get("/api/folders?path=Artist").json["folders"] == [{"name": "Album", "path": "Artist/Album"}]
+    assert client.get("/api/folders?path=..").status_code == 400
+    assert client.get("/api/folders?path=tone.mp3").status_code == 400
