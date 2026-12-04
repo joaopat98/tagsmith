@@ -8,6 +8,7 @@ from werkzeug.exceptions import BadRequest, HTTPException
 
 from .library import Library
 from .store import Store
+from ._version import __version__
 
 
 def create_app(music, data):
@@ -58,7 +59,7 @@ def create_app(music, data):
     @app.get("/api/health")
     def health():
         available = library.root.is_dir()
-        return jsonify(status="ok" if available else "unavailable", version="0.1.0", library_available=available), 200 if available else 503
+        return jsonify(status="ok" if available else "unavailable", version=__version__, library_available=available), 200 if available else 503
 
     @app.get("/api/browse")
     def browse():
