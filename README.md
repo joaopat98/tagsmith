@@ -1,0 +1,122 @@
+# Tagsmith
+
+**Your music. Every tag in place.**
+
+A free, self-hosted music tag editor with a real browser interface. Browse your
+folders, preview audio and artwork, edit tracks individually or in batches, and
+review every change before saving. No remote desktop, music-library subscription,
+or cloud account required.
+
+Tagsmith is an early, locally developed project. It is not yet a published release.
+
+## Docker Compose
+
+Copy `.env.example` to `.env` and set `MUSIC_PATH` to an **existing, mounted** music
+directory. Set `TAGSMITH_UID` and `TAGSMITH_GID` to an account with read/write access
+to the music. Create the data directory and grant that account ownership first:
+
+```sh
+mkdir -p data
+sudo chown 1000:1000 data  # use your configured UID:GID
+docker compose up -d --build
+```
+
+Open <http://localhost:8340>. The default binding is loopback only. To access it
+from another machine, set `BIND_ADDRESS` to a trusted LAN or Tailscale address.
+Access to Tagsmith grants read/write access to the mounted music library. There is
+no built-in login in this first version: use a private network, VPN, or an
+authenticated reverse proxy. Do not expose it directly to the public internet.
+
+```yaml
+services:
+  tagsmith:
+    build: .
+    ports:
+      - "127.0.0.1:8340:8340"
+    user: "1000:1000"
+    volumes:
+      - type: bind
+        source: /path/to/music
+        target: /music
+        bind:
+          create_host_path: false
+      - ./data:/data
+    restart: unless-stopped
+```
+
+The image contains Python and the application only; there is no Node build step,
+database service, external font, analytics, or CDN dependency. Configure the
+container with `TAGSMITH_MUSIC` (default `/music`), `TAGSMITH_DATA` (`/data`),
+`TAGSMITH_HOST` (`0.0.0.0`), and `TAGSMITH_PORT` (`8340`). The image runs as a
+non-root user by default. Override `user:` for your library's permissions; a
+read-only library can be browsed but cannot be edited.
+
+For network or removable storage, make Docker wait for the real filesystem mount
+at boot. `create_host_path: false` rejects missing paths but cannot distinguish an
+empty directory under an unmounted drive. A systemd drop-in for Docker can use
+`RequiresMountsFor=/path/to/music`; this affects startup of all Docker containers.
+An unhealthy health check does not itself trigger Docker's restart policy.
+
+## Local development
+
+Python 3.11+ is required. FFmpeg is only needed to generate demo files and run the
+audio integration tests; it is not needed by the running application.
+
+```sh
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e ".[test]"
+python scripts/create_demo.py
+tagsmith --music ./demo-library --data ./data
+```
+
+Open <http://127.0.0.1:8340>. The demo generator creates short synthetic tones,
+not copyrighted recordings. It never writes to a real library. For Docker with
+the demo, set `MUSIC_PATH=./demo-library` in `.env`.
+
+```sh
+pytest
+docker compose config
+docker build -t tagsmith:local .
+```
+
+## Editing and recovery
+
+- Supports MP3, FLAC, Ogg Vorbis, Opus, M4A/M4B, and WavPack through Mutagen.
+- Editable fields: title, artist, album, album artist, date, genre, track/disc
+  numbers, and composer. Enter multiple text values separated by semicolons.
+- Select up to 100 tracks per change. Untouched fields and embedded artwork are
+  preserved. Emptying a field explicitly removes that tag. File names never change.
+- Review shows before/after values. Previews expire after 30 minutes. Saves and
+  undo reject files modified since they were reviewed or saved.
+- Full original audio files are backed up under `/data/backups` **before** writes.
+  The SQLite journal in `/data/journal.sqlite3` persists history across restarts.
+  Backups can use substantial disk space and are not automatically pruned. Keep
+  `/data` on persistent storage and monitor free space. Retain the journal and
+  backups together. Back up your music separately as well.
+- Ordinary write failures attempt to restore every attempted file. A process kill,
+  power loss, or failed restore can leave a batch partially written. Interrupted
+  jobs appear in history. Stop Tagsmith and restore the corresponding original
+  files from `/data/backups/<job-id>/`; the SQLite job payload maps each backup to
+  its library path. Do not restore over subsequent changes without reviewing them.
+- Undo restores the original file bytes, including tags not shown in the editor.
+  It refuses to overwrite subsequent changes. Original ownership and ACLs are
+  preserved by writing files in place; filesystem modification times change.
+- Run **one process / one container per data directory and library**. Threads are
+  serialized during metadata operations. Simultaneous edits by other programs
+  are detected through file revisions, but filesystem races with external writers
+  cannot be fully eliminated. Avoid editing the same files in multiple tools.
+
+## Scope of the first version
+
+Manual editing, folder-local filtering, pagination, artwork display, audio preview,
+review, durable history, and undo are implemented. Automatic MusicBrainz matching,
+artwork replacement, renaming, recursive search, multi-user authentication, and
+WAV/AIFF editing are not included. Browser audio-codec support varies; a file may
+be editable even if the browser cannot play it. Symbolic links and hidden entries
+are intentionally excluded from library browsing.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Code is licensed under [MIT](LICENSE).

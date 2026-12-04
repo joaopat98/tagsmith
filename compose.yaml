@@ -1,0 +1,32 @@
+services:
+  tagsmith:
+    build: .
+    image: tagsmith:local
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${TAGSMITH_PORT:-8340}:8340"
+    user: "${TAGSMITH_UID:-1000}:${TAGSMITH_GID:-1000}"
+    volumes:
+      - type: bind
+        source: ${MUSIC_PATH:-./demo-library}
+        target: /music
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

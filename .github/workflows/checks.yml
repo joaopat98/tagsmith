@@ -1,0 +1,29 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pip install -e '.[test]'
+      - run: pytest
+      - run: node --check src/tagsmith/static/app.js
+      - run: docker build -t tagsmith:test .
+      - name: Smoke test container
+        run: |
+          python scripts/create_demo.py
+          mkdir -p data
+          chmod 777 data
+          docker run -d --name tagsmith-test -p 127.0.0.1:8340:8340 -v "$PWD/demo-library:/music:ro" -v "$PWD/data:/data" tagsmith:test
+          for n in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8340/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8340/api/browse
+          docker logs tagsmith-test
