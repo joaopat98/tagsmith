@@ -197,13 +197,12 @@ function renderHeader() {
       ),
     ),
   );
-  $("#folder-title").textContent =
-    parts.at(-1) || "Every record, in its right place.";
+  $("#folder-title").textContent = parts.at(-1) || "Music library";
   const tracks = state.page.tracks.filter((t) => !t.error);
   const first = tracks[0];
   $("#folder-subtitle").textContent = first
     ? `${first.tags.albumartist.join(" / ") || first.tags.artist.join(" / ") || "Your collection"}${first.tags.date.length ? ` · ${first.tags.date[0]}` : ""}`
-    : `${state.page.folders.length} folder${state.page.folders.length === 1 ? "" : "s"} to explore. Find a record and make it yours.`;
+    : `${state.page.folders.length} folder${state.page.folders.length === 1 ? "" : "s"}. Open a folder to browse and edit its tracks.`;
   $("#track-count").textContent =
     `${state.page.total} track${state.page.total === 1 ? "" : "s"}`;
   const image = $("#album-cover");
@@ -332,7 +331,7 @@ function renderTracks() {
   const empty = $("#empty-state");
   empty.querySelector("h3").textContent = state.page?.total
     ? "No matching tracks."
-    : "Your next good edit starts here.";
+    : "No tracks in this folder";
   empty.querySelector("p").textContent = state.page?.total
     ? "Try a different title, artist, or filename. Filtering applies to this page."
     : "Choose an artist or album from the folders on the left.";
@@ -543,11 +542,7 @@ async function showHistory() {
     );
     if (!jobs.length)
       $("#history-content").append(
-        node(
-          "p",
-          { class: "muted" },
-          "A clean slate. Your saved edits will appear here.",
-        ),
+        node("p", { class: "muted" }, "No saved edits."),
       );
   } catch (exception) {
     $("#history-error").textContent = exception.message;

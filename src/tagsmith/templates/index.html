@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Tagsmith — your music, every tag in place. A self-hosted music metadata editor."
+      content="Tagsmith — a self-hosted music metadata editor."
     />
     <title>Tagsmith · Music tag editor</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
@@ -20,7 +20,6 @@
           ><i></i><i></i><i></i><i></i></span
         >tagsmith<span class="beta">alpha</span></a
       >
-      <span class="topline">YOUR MUSIC. EVERY TAG IN PLACE.</span>
       <button id="history-button" class="quiet">
         Edit history <span aria-hidden="true">↶</span>
       </button>
@@ -28,7 +27,7 @@
     <div class="app-layout">
       <aside class="sidebar" aria-label="Folder navigation">
         <div class="sidebar-heading">
-          <span class="eyebrow">YOUR LIBRARY</span
+          <span class="eyebrow">FOLDERS</span
           ><button id="root-button" class="text-button">Root</button>
         </div>
         <button id="up-button" class="up-button" disabled>Parent folder</button>
@@ -44,13 +43,6 @@
         <nav id="folders" aria-label="Folders" aria-busy="true">
           <p class="muted">Loading folders…</p>
         </nav>
-        <div class="sidebar-note">
-          <span class="tiny-disc" aria-hidden="true"></span>
-          <div>
-            <strong>Made for your collection.</strong>
-            <p>Your files stay on your server.</p>
-          </div>
-        </div>
       </aside>
       <main id="workspace" class="workspace">
         <div class="breadcrumb" id="breadcrumbs" aria-label="Current folder">
@@ -64,10 +56,10 @@
             <img id="album-cover" alt="Album artwork" hidden />
           </div>
           <div class="album-info">
-            <span class="eyebrow accent">A LITTLE ORDER. A LOT OF MUSIC.</span>
-            <h1 id="folder-title">Every record,<br />in its right place.</h1>
+            <span class="eyebrow accent">CURRENT FOLDER</span>
+            <h1 id="folder-title">Music library</h1>
             <p id="folder-subtitle">
-              Open a folder to start shaping your collection.
+              Open a folder to browse and edit its tracks.
             </p>
             <div class="album-pills">
               <span id="track-count" class="pill">Music library</span
@@ -127,7 +119,7 @@
           </div>
           <div id="empty-state" class="empty-state" hidden>
             <span class="empty-symbol" aria-hidden="true">♫</span>
-            <h3>Your next good edit starts here.</h3>
+            <h3>No tracks in this folder</h3>
             <p>Choose an artist or album from the folders on the left.</p>
           </div>
           <div class="pagination">
@@ -139,14 +131,12 @@
           </div>
         </section>
         <p class="workspace-note">
-          A well-kept collection sounds even better.
-          <span>MP3 · FLAC · OGG · OPUS · M4A · WAVPACK</span>
+          Supported formats: MP3 · FLAC · OGG · OPUS · M4A · WAVPACK
         </p>
       </main>
       <aside class="editor" aria-labelledby="editor-heading">
         <div class="editor-heading">
           <div>
-            <span class="eyebrow">THE WORKBENCH</span>
             <h2 id="editor-heading">Tag editor</h2>
           </div>
           <span id="editor-badge" class="pill">No selection</span>
@@ -233,8 +223,8 @@
         <div class="backup-note">
           <span aria-hidden="true">↶</span>
           <p>
-            <strong>A second chance, built in.</strong><br />Original files are
-            backed up before each save. Undo from edit history.
+            <strong>Backup and undo</strong><br />Original files are backed up
+            before each save. Undo from edit history.
           </p>
         </div>
       </aside>
@@ -243,7 +233,7 @@
       <div class="player-identity">
         <span class="mini-record" aria-hidden="true">♪</span>
         <div>
-          <strong id="playing-title">A collection worth listening to.</strong
+          <strong id="playing-title">Audio preview</strong
           ><span id="playing-artist">Select a track and press play</span>
         </div>
       </div>
@@ -252,13 +242,11 @@
         controls
         preload="none"
         aria-label="Audio preview"
-      ></audio
-      ><span class="player-caption">ON YOUR SERVER.<br />IN YOUR HANDS.</span>
+      ></audio>
     </footer>
     <dialog id="review-dialog" aria-labelledby="review-title">
       <div class="dialog-header">
         <div>
-          <span class="eyebrow">ONE LAST LOOK</span>
           <h2 id="review-title">Review your changes</h2>
         </div>
         <button class="close-dialog" aria-label="Close review">×</button>
@@ -278,7 +266,6 @@
     <dialog id="history-dialog" aria-labelledby="history-title">
       <div class="dialog-header">
         <div>
-          <span class="eyebrow">YOUR PAPER TRAIL</span>
           <h2 id="history-title">Edit history</h2>
         </div>
         <button class="close-dialog" aria-label="Close history">×</button>

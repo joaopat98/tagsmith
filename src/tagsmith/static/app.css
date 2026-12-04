@@ -112,6 +112,7 @@ a {
   font-weight: 700;
   letter-spacing: -1.3px;
   gap: 10px;
+  margin-right: auto;
 }
 .brand-mark {
   display: flex;
@@ -711,7 +712,7 @@ kbd {
 }
 .player {
   display: grid;
-  grid-template-columns: 1fr minmax(250px, 440px) 1fr;
+  grid-template-columns: 1fr minmax(250px, 440px);
   align-items: center;
   gap: 25px;
   padding: 18px 28px;

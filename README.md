@@ -1,7 +1,5 @@
 # Tagsmith
 
-**Your music. Every tag in place.**
-
 A free, self-hosted music tag editor with a real browser interface. Browse your
 folders, preview audio and artwork, edit tracks individually or in batches, and
 review every change before saving. No remote desktop, music-library subscription,
@@ -10,6 +8,12 @@ or cloud account required.
 Tagsmith is an early, locally developed project. It is not yet a published release.
 
 ## Docker Compose
+
+```sh
+git clone https://github.com/joaopat98/tagsmith.git
+cd tagsmith
+cp .env.example .env
+```
 
 Copy `.env.example` to `.env` and set `MUSIC_PATH` to an **existing, mounted** music
 directory. Set `TAGSMITH_UID` and `TAGSMITH_GID` to an account with read/write access
