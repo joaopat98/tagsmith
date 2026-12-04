@@ -25,4 +25,3 @@ tagsmith = ["static/*", "templates/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-

@@ -150,4 +150,3 @@ class Store:
                 self.record(job_id, "recovery_needed", files, str(exc))
                 raise Conflict("Undo was interrupted. Full-file backups are retained for recovery.") from exc
             return {"count": len(files)}
-

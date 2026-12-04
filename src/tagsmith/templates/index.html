@@ -1,67 +1,294 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Tagsmith — your music, every tag in place. A self-hosted music metadata editor.">
-  <title>Tagsmith · Music tag editor</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/app.js" defer></script>
-</head>
-<body>
-  <a class="skip-link" href="#workspace">Skip to library</a>
-  <header class="topbar">
-    <a class="brand" href="/" aria-label="Tagsmith home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>tagsmith<span class="beta">alpha</span></a>
-    <span class="topline">YOUR MUSIC. EVERY TAG IN PLACE.</span>
-    <button id="history-button" class="quiet">Edit history <span aria-hidden="true">↶</span></button>
-  </header>
-  <div class="app-layout">
-    <aside class="sidebar" aria-label="Folder navigation">
-      <div class="sidebar-heading"><span class="eyebrow">YOUR LIBRARY</span><button id="root-button" class="text-button">Root</button></div>
-      <button id="up-button" class="up-button" disabled>Parent folder</button>
-      <label class="search-box"><span aria-hidden="true">⌕</span><input id="folder-search" type="search" placeholder="Find a folder…" aria-label="Filter folders"></label>
-      <div id="folder-location" class="folder-location">Library root</div>
-      <nav id="folders" aria-label="Folders" aria-busy="true"><p class="muted">Loading folders…</p></nav>
-      <div class="sidebar-note"><span class="tiny-disc" aria-hidden="true"></span><div><strong>Made for your collection.</strong><p>Your files stay on your server.</p></div></div>
-    </aside>
-    <main id="workspace" class="workspace">
-      <div class="breadcrumb" id="breadcrumbs" aria-label="Current folder">Music library</div>
-      <section class="album-hero" aria-labelledby="folder-title">
-        <div class="sleeve"><div id="record-art" class="record-art" aria-hidden="true"><span></span></div><img id="album-cover" alt="Album artwork" hidden></div>
-        <div class="album-info"><span class="eyebrow accent">A LITTLE ORDER. A LOT OF MUSIC.</span><h1 id="folder-title">Every record,<br>in its right place.</h1><p id="folder-subtitle">Open a folder to start shaping your collection.</p><div class="album-pills"><span id="track-count" class="pill">Music library</span><span class="pill subtle">Local files · No uploads</span></div></div>
-      </section>
-      <section class="track-section" aria-labelledby="tracks-heading">
-        <div class="section-toolbar"><div><h2 id="tracks-heading">Tracks</h2><span id="selection-count" class="muted">Select a track to edit its tags</span></div><label class="search-box track-search"><span aria-hidden="true">⌕</span><input id="track-search" type="search" placeholder="Filter these tracks…" aria-label="Filter tracks"></label><button id="refresh-button" class="quiet" title="Refresh this folder">Refresh</button></div>
-        <div id="library-error" class="error-banner" role="alert" hidden></div>
-        <div class="table-scroll"><table><thead><tr><th class="check-cell"><input id="select-all" type="checkbox" aria-label="Select visible tracks, up to 100"></th><th class="number-cell">#</th><th>Title / file</th><th>Artist</th><th>Format</th><th class="duration-cell">Time</th></tr></thead><tbody id="tracks"></tbody></table></div>
-        <div id="empty-state" class="empty-state" hidden><span class="empty-symbol" aria-hidden="true">♫</span><h3>Your next good edit starts here.</h3><p>Choose an artist or album from the folders on the left.</p></div>
-        <div class="pagination"><span id="page-info" class="muted"></span><div><button id="previous-page" class="quiet" disabled>Previous</button><button id="next-page" class="quiet" disabled>Next</button></div></div>
-      </section>
-      <p class="workspace-note">A well-kept collection sounds even better. <span>MP3 · FLAC · OGG · OPUS · M4A · WAVPACK</span></p>
-    </main>
-    <aside class="editor" aria-labelledby="editor-heading">
-      <div class="editor-heading"><div><span class="eyebrow">THE WORKBENCH</span><h2 id="editor-heading">Tag editor</h2></div><span id="editor-badge" class="pill">No selection</span></div>
-      <p id="editor-description" class="editor-description">Select a track, or select several to edit their shared tags.</p>
-      <form id="tag-form">
-        <fieldset id="tag-fields" disabled>
-          <label>Title<input name="title" autocomplete="off" placeholder="Track title"></label>
-          <label>Artist<input name="artist" autocomplete="off" placeholder="Artist name"></label>
-          <label>Album<input name="album" autocomplete="off" placeholder="Album title"></label>
-          <label>Album artist<input name="albumartist" autocomplete="off" placeholder="Album artist"></label>
-          <div class="field-row"><label>Date<input name="date" autocomplete="off" placeholder="YYYY-MM-DD"></label><label>Genre<input name="genre" autocomplete="off" placeholder="Genre"></label></div>
-          <div class="field-row"><label>Track<input name="tracknumber" autocomplete="off" placeholder="1 or 1/12"></label><label>Disc<input name="discnumber" autocomplete="off" placeholder="1 or 1/2"></label></div>
-          <label>Composer<input name="composer" autocomplete="off" placeholder="Composer name"></label>
-        </fieldset>
-        <p class="form-hint">Multiple values? Separate them with <kbd>;</kbd><br>Only fields you change will be saved.</p>
-        <div class="editor-actions"><button id="review-button" class="primary" type="submit" disabled>Review changes <span id="dirty-count"></span></button><button id="reset-button" class="text-button" type="button" disabled>Reset fields</button></div>
-      </form>
-      <div class="backup-note"><span aria-hidden="true">↶</span><p><strong>A second chance, built in.</strong><br>Original files are backed up before each save. Undo from edit history.</p></div>
-    </aside>
-  </div>
-  <footer class="player"><div class="player-identity"><span class="mini-record" aria-hidden="true">♪</span><div><strong id="playing-title">A collection worth listening to.</strong><span id="playing-artist">Select a track and press play</span></div></div><audio id="audio-player" controls preload="none" aria-label="Audio preview"></audio><span class="player-caption">ON YOUR SERVER.<br>IN YOUR HANDS.</span></footer>
-  <dialog id="review-dialog" aria-labelledby="review-title"><div class="dialog-header"><div><span class="eyebrow">ONE LAST LOOK</span><h2 id="review-title">Review your changes</h2></div><button class="close-dialog" aria-label="Close review">×</button></div><p id="review-summary" class="muted"></p><div id="review-content"></div><p class="review-note">Full-file backups will be created before saving. Names, audio, artwork, and untouched tags stay as they are.</p><div class="dialog-actions"><button class="quiet close-dialog">Keep editing</button><button id="save-button" class="primary">Save changes</button></div><p id="review-error" class="error-text" role="alert"></p></dialog>
-  <dialog id="history-dialog" aria-labelledby="history-title"><div class="dialog-header"><div><span class="eyebrow">YOUR PAPER TRAIL</span><h2 id="history-title">Edit history</h2></div><button class="close-dialog" aria-label="Close history">×</button></div><p class="muted">Recent edits and their full-file backups, kept across restarts.</p><div id="history-content"></div><p id="history-error" class="error-text" role="alert"></p></dialog>
-  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Tagsmith — your music, every tag in place. A self-hosted music metadata editor."
+    />
+    <title>Tagsmith · Music tag editor</title>
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/static/app.css" />
+    <script src="/static/app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to library</a>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Tagsmith home"
+        ><span class="brand-mark" aria-hidden="true"
+          ><i></i><i></i><i></i><i></i></span
+        >tagsmith<span class="beta">alpha</span></a
+      >
+      <span class="topline">YOUR MUSIC. EVERY TAG IN PLACE.</span>
+      <button id="history-button" class="quiet">
+        Edit history <span aria-hidden="true">↶</span>
+      </button>
+    </header>
+    <div class="app-layout">
+      <aside class="sidebar" aria-label="Folder navigation">
+        <div class="sidebar-heading">
+          <span class="eyebrow">YOUR LIBRARY</span
+          ><button id="root-button" class="text-button">Root</button>
+        </div>
+        <button id="up-button" class="up-button" disabled>Parent folder</button>
+        <label class="search-box"
+          ><span aria-hidden="true">⌕</span
+          ><input
+            id="folder-search"
+            type="search"
+            placeholder="Find a folder…"
+            aria-label="Filter folders"
+        /></label>
+        <div id="folder-location" class="folder-location">Library root</div>
+        <nav id="folders" aria-label="Folders" aria-busy="true">
+          <p class="muted">Loading folders…</p>
+        </nav>
+        <div class="sidebar-note">
+          <span class="tiny-disc" aria-hidden="true"></span>
+          <div>
+            <strong>Made for your collection.</strong>
+            <p>Your files stay on your server.</p>
+          </div>
+        </div>
+      </aside>
+      <main id="workspace" class="workspace">
+        <div class="breadcrumb" id="breadcrumbs" aria-label="Current folder">
+          Music library
+        </div>
+        <section class="album-hero" aria-labelledby="folder-title">
+          <div class="sleeve">
+            <div id="record-art" class="record-art" aria-hidden="true">
+              <span></span>
+            </div>
+            <img id="album-cover" alt="Album artwork" hidden />
+          </div>
+          <div class="album-info">
+            <span class="eyebrow accent">A LITTLE ORDER. A LOT OF MUSIC.</span>
+            <h1 id="folder-title">Every record,<br />in its right place.</h1>
+            <p id="folder-subtitle">
+              Open a folder to start shaping your collection.
+            </p>
+            <div class="album-pills">
+              <span id="track-count" class="pill">Music library</span
+              ><span class="pill subtle">Local files · No uploads</span>
+            </div>
+          </div>
+        </section>
+        <section class="track-section" aria-labelledby="tracks-heading">
+          <div class="section-toolbar">
+            <div>
+              <h2 id="tracks-heading">Tracks</h2>
+              <span id="selection-count" class="muted"
+                >Select a track to edit its tags</span
+              >
+            </div>
+            <label class="search-box track-search"
+              ><span aria-hidden="true">⌕</span
+              ><input
+                id="track-search"
+                type="search"
+                placeholder="Filter these tracks…"
+                aria-label="Filter tracks" /></label
+            ><button
+              id="refresh-button"
+              class="quiet"
+              title="Refresh this folder"
+            >
+              Refresh
+            </button>
+          </div>
+          <div
+            id="library-error"
+            class="error-banner"
+            role="alert"
+            hidden
+          ></div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th class="check-cell">
+                    <input
+                      id="select-all"
+                      type="checkbox"
+                      aria-label="Select visible tracks, up to 100"
+                    />
+                  </th>
+                  <th class="number-cell">#</th>
+                  <th>Title / file</th>
+                  <th>Artist</th>
+                  <th>Format</th>
+                  <th class="duration-cell">Time</th>
+                </tr>
+              </thead>
+              <tbody id="tracks"></tbody>
+            </table>
+          </div>
+          <div id="empty-state" class="empty-state" hidden>
+            <span class="empty-symbol" aria-hidden="true">♫</span>
+            <h3>Your next good edit starts here.</h3>
+            <p>Choose an artist or album from the folders on the left.</p>
+          </div>
+          <div class="pagination">
+            <span id="page-info" class="muted"></span>
+            <div>
+              <button id="previous-page" class="quiet" disabled>Previous</button
+              ><button id="next-page" class="quiet" disabled>Next</button>
+            </div>
+          </div>
+        </section>
+        <p class="workspace-note">
+          A well-kept collection sounds even better.
+          <span>MP3 · FLAC · OGG · OPUS · M4A · WAVPACK</span>
+        </p>
+      </main>
+      <aside class="editor" aria-labelledby="editor-heading">
+        <div class="editor-heading">
+          <div>
+            <span class="eyebrow">THE WORKBENCH</span>
+            <h2 id="editor-heading">Tag editor</h2>
+          </div>
+          <span id="editor-badge" class="pill">No selection</span>
+        </div>
+        <p id="editor-description" class="editor-description">
+          Select a track, or select several to edit their shared tags.
+        </p>
+        <form id="tag-form">
+          <fieldset id="tag-fields" disabled>
+            <label
+              >Title<input
+                name="title"
+                autocomplete="off"
+                placeholder="Track title"
+            /></label>
+            <label
+              >Artist<input
+                name="artist"
+                autocomplete="off"
+                placeholder="Artist name"
+            /></label>
+            <label
+              >Album<input
+                name="album"
+                autocomplete="off"
+                placeholder="Album title"
+            /></label>
+            <label
+              >Album artist<input
+                name="albumartist"
+                autocomplete="off"
+                placeholder="Album artist"
+            /></label>
+            <div class="field-row">
+              <label
+                >Date<input
+                  name="date"
+                  autocomplete="off"
+                  placeholder="YYYY-MM-DD" /></label
+              ><label
+                >Genre<input
+                  name="genre"
+                  autocomplete="off"
+                  placeholder="Genre"
+              /></label>
+            </div>
+            <div class="field-row">
+              <label
+                >Track<input
+                  name="tracknumber"
+                  autocomplete="off"
+                  placeholder="1 or 1/12" /></label
+              ><label
+                >Disc<input
+                  name="discnumber"
+                  autocomplete="off"
+                  placeholder="1 or 1/2"
+              /></label>
+            </div>
+            <label
+              >Composer<input
+                name="composer"
+                autocomplete="off"
+                placeholder="Composer name"
+            /></label>
+          </fieldset>
+          <p class="form-hint">
+            Multiple values? Separate them with <kbd>;</kbd><br />Only fields
+            you change will be saved.
+          </p>
+          <div class="editor-actions">
+            <button id="review-button" class="primary" type="submit" disabled>
+              Review changes <span id="dirty-count"></span></button
+            ><button
+              id="reset-button"
+              class="text-button"
+              type="button"
+              disabled
+            >
+              Reset fields
+            </button>
+          </div>
+        </form>
+        <div class="backup-note">
+          <span aria-hidden="true">↶</span>
+          <p>
+            <strong>A second chance, built in.</strong><br />Original files are
+            backed up before each save. Undo from edit history.
+          </p>
+        </div>
+      </aside>
+    </div>
+    <footer class="player">
+      <div class="player-identity">
+        <span class="mini-record" aria-hidden="true">♪</span>
+        <div>
+          <strong id="playing-title">A collection worth listening to.</strong
+          ><span id="playing-artist">Select a track and press play</span>
+        </div>
+      </div>
+      <audio
+        id="audio-player"
+        controls
+        preload="none"
+        aria-label="Audio preview"
+      ></audio
+      ><span class="player-caption">ON YOUR SERVER.<br />IN YOUR HANDS.</span>
+    </footer>
+    <dialog id="review-dialog" aria-labelledby="review-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">ONE LAST LOOK</span>
+          <h2 id="review-title">Review your changes</h2>
+        </div>
+        <button class="close-dialog" aria-label="Close review">×</button>
+      </div>
+      <p id="review-summary" class="muted"></p>
+      <div id="review-content"></div>
+      <p class="review-note">
+        Full-file backups will be created before saving. Names, audio, artwork,
+        and untouched tags stay as they are.
+      </p>
+      <div class="dialog-actions">
+        <button class="quiet close-dialog">Keep editing</button
+        ><button id="save-button" class="primary">Save changes</button>
+      </div>
+      <p id="review-error" class="error-text" role="alert"></p>
+    </dialog>
+    <dialog id="history-dialog" aria-labelledby="history-title">
+      <div class="dialog-header">
+        <div>
+          <span class="eyebrow">YOUR PAPER TRAIL</span>
+          <h2 id="history-title">Edit history</h2>
+        </div>
+        <button class="close-dialog" aria-label="Close history">×</button>
+      </div>
+      <p class="muted">
+        Recent edits and their full-file backups, kept across restarts.
+      </p>
+      <div id="history-content"></div>
+      <p id="history-error" class="error-text" role="alert"></p>
+    </dialog>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </body>
 </html>
