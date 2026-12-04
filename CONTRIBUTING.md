@@ -1,5 +1,10 @@
 # Contributing to Tagsmith
 
+Use the `dev` branch for development and target pull requests at `dev` for normal
+contributions. Maintainers merge `dev` into `main` when ready to release. `main`
+requires passing checks and a pull request. Each successful main update publishes
+a patch release and Docker images automatically; do not push work in progress there.
+
 Install the project with `python -m pip install -e ".[test]"`. Install FFmpeg to
 run the integration tests, then run `pytest`. Use the generated demo library for
 development; never use your only copy of a music collection as a test fixture.

@@ -1,7 +1,6 @@
 services:
   tagsmith:
-    build: .
-    image: tagsmith:local
+    image: ghcr.io/joaopat98/tagsmith:${TAGSMITH_TAG:-latest}
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${TAGSMITH_PORT:-8340}:8340"
     user: "${TAGSMITH_UID:-1000}:${TAGSMITH_GID:-1000}"

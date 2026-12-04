@@ -5,7 +5,7 @@ folders, preview audio and artwork, edit tracks individually or in batches, and
 review every change before saving. No remote desktop, music-library subscription,
 or cloud account required.
 
-Tagsmith is an early, locally developed project. It is not yet a published release.
+Tagsmith is in early development. Test edits on copies of your files first.
 
 ## Docker Compose
 
@@ -22,7 +22,7 @@ to the music. Create the data directory and grant that account ownership first:
 ```sh
 mkdir -p data
 sudo chown 1000:1000 data  # use your configured UID:GID
-docker compose up -d --build
+docker compose up -d
 ```
 
 Open <http://localhost:8340>. The default binding is loopback only. To access it
@@ -34,7 +34,7 @@ authenticated reverse proxy. Do not expose it directly to the public internet.
 ```yaml
 services:
   tagsmith:
-    build: .
+    image: ghcr.io/joaopat98/tagsmith:latest
     ports:
       - "127.0.0.1:8340:8340"
     user: "1000:1000"
@@ -47,6 +47,10 @@ services:
       - ./data:/data
     restart: unless-stopped
 ```
+
+The published image is `ghcr.io/joaopat98/tagsmith:latest`. To pin a release, set
+`TAGSMITH_TAG` in `.env`, for example `TAGSMITH_TAG=0.1.0`. Images support
+`linux/amd64` and `linux/arm64`.
 
 The image contains Python and the application only; there is no Node build step,
 database service, external font, analytics, or CDN dependency. Configure the
@@ -84,6 +88,31 @@ pytest
 docker compose config
 docker build -t tagsmith:local .
 ```
+
+For a local Docker build using the same volume and permission configuration:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+```
+
+## Branches and releases
+
+- `dev`: ongoing development. Push changes here and open pull requests into `main`.
+- `main`: released source. Pull requests and passing `test` checks are required.
+- Checks run on pushes and pull requests to both branches. A successful push to
+  `main` runs the release job **after** tests, image build, and container smoke test.
+- The first release is `v0.1.0`; later releases increment the patch version from
+  the latest reachable release tag. Rerunning an already published commit does not
+  create a new release. Failed checks never publish an image.
+- Releases publish `ghcr.io/joaopat98/tagsmith:<version>`, `:latest`, and
+  `:sha-<full-commit-sha>`, then create a GitHub release with generated notes and
+  the image digest. The image's package version, CLI, and health endpoint report
+  that release version; source builds report `0.1.0.dev0` by default.
+- GitHub Actions uses its built-in `GITHUB_TOKEN` with release-job-only
+  `contents: write` and `packages: write`. No registry password secret is needed.
+- GHCR packages initially default to private. After the first publication, the
+  package owner must set the package visibility to public once to allow anonymous
+  pulls. Repository visibility alone does not make the package public.
 
 ## Editing and recovery
 
