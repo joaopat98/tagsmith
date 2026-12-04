@@ -160,6 +160,17 @@ a {
 .quiet {
   background: transparent;
 }
+.repository-link {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 9px 13px;
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+.repository-link:hover {
+  background: var(--panel-2);
+  border-color: #53675b;
+}
 .topbar button span {
   font-size: 1.2rem;
   margin-left: 12px;
