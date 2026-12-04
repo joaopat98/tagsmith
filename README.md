@@ -116,6 +116,23 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
 ## Editing and recovery
 
+- The folder sidebar is an expandable tree. Branches load on demand; filtering
+  searches loaded folder names and paths. Selecting a folder preserves the tree.
+- Drag the divider beside either side panel to resize it. Widths are remembered
+  in this browser. The focused divider also accepts arrow keys (Shift for larger
+  steps), Home/End, and double-click to reset. Narrow screens stack the editor.
+- Hover a track row to reveal the play icon in its number column; keyboard focus
+  and touch devices expose the same control.
+- The URL tracks the current folder, page, and selected files. Refresh restores
+  that selection; Back/Forward navigates folders. Unsaved fields and staged
+  artwork are retained in session storage in the current browser tab. They are
+  not part of a shared URL and are cleared after saving or resetting the form.
+- Select tracks and choose **Replace cover** to stage JPEG or PNG artwork (up to
+  8 MB and 30 megapixels), or **Remove embedded cover**. Artwork changes appear in
+  the same review and undo history as tag changes. Click a cover or review
+  thumbnail for a full-window preview; Escape closes it. Replacement writes one
+  front cover and may replace existing embedded pictures. Folder `cover.jpg` /
+  `cover.png` files are display-only and are never modified.
 - Supports MP3, FLAC, Ogg Vorbis, Opus, M4A/M4B, and WavPack through Mutagen.
 - Editable fields: title, artist, album, album artist, date, genre, track/disc
   numbers, and composer. Enter multiple text values separated by semicolons.
@@ -128,6 +145,8 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
   Backups can use substantial disk space and are not automatically pruned. Keep
   `/data` on persistent storage and monitor free space. Retain the journal and
   backups together. Back up your music separately as well.
+- Uploaded artwork is kept under `/data/artwork` for review and draft recovery.
+  These small staging files are not automatically pruned either.
 - Ordinary write failures attempt to restore every attempted file. A process kill,
   power loss, or failed restore can leave a batch partially written. Interrupted
   jobs appear in history. Stop Tagsmith and restore the corresponding original
@@ -143,9 +162,10 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
 ## Scope of the first version
 
-Manual editing, folder-local filtering, pagination, artwork display, audio preview,
-review, durable history, and undo are implemented. Automatic MusicBrainz matching,
-artwork replacement, renaming, recursive search, multi-user authentication, and
+Manual editing, expandable folders, resizable panels, folder-local filtering,
+pagination, embedded artwork editing, full-window artwork preview, audio preview,
+URL/draft restoration, review, durable history, and undo are implemented.
+Automatic MusicBrainz matching, renaming, recursive search, multi-user authentication, and
 WAV/AIFF editing are not included. Browser audio-codec support varies; a file may
 be editable even if the browser cannot play it. Symbolic links and hidden entries
 are intentionally excluded from library browsing.

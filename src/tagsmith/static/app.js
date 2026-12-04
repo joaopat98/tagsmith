@@ -34,6 +34,14 @@ const state = {
   plan: null,
   request: 0,
   busy: false,
+  folders: new Map(),
+  expanded: new Set([""]),
+  loadingFolders: new Set(),
+  folderErrors: new Map(),
+  filterCollapsed: new Set(),
+  artwork: undefined,
+  draftSaved: false,
+  coverURL: null,
 };
 let toastTimer;
 
@@ -95,7 +103,8 @@ function selectedTracks() {
 
 function allowDiscard() {
   return (
-    !state.dirty.size || window.confirm("Discard your unsaved tag changes?")
+    (!state.dirty.size && state.artwork === undefined) ||
+    window.confirm("Discard your unsaved changes?")
   );
 }
 
@@ -115,8 +124,15 @@ function title(track) {
   return track.tags.title.join(" / ") || track.name;
 }
 
-async function loadFolder(path = "", offset = 0, force = false) {
+async function loadFolder(path = "", offset = 0, force = false, options = {}) {
   if (state.busy || (!force && !allowDiscard())) return;
+  const historyMode =
+    options.history ||
+    (state.page && (path !== state.path || offset !== state.offset)
+      ? "push"
+      : "replace");
+  const selection =
+    options.selected || (path === state.path ? [...state.selected] : []);
   const request = ++state.request;
   error("");
   $("#folders").setAttribute("aria-busy", "true");
@@ -126,17 +142,45 @@ async function loadFolder(path = "", offset = 0, force = false) {
       `/api/browse?path=${encodeURIComponent(path)}&offset=${offset}`,
     );
     if (request !== state.request) return;
+    const parents = page.path
+      .split("/")
+      .map((_, index) => page.path.split("/").slice(0, index).join("/"));
+    await Promise.all(
+      parents
+        .filter((parent) => !state.folders.has(parent))
+        .map(async (parent) => {
+          try {
+            const listing = await api(
+              `/api/folders?path=${encodeURIComponent(parent)}`,
+            );
+            state.folders.set(parent, listing.folders);
+          } catch (exception) {
+            state.folderErrors.set(parent, exception.message);
+          }
+        }),
+    );
+    if (request !== state.request) return;
     state.path = page.path;
     state.offset = page.offset;
     state.page = page;
+    state.folders.set(page.path, page.folders);
+    const ancestors = page.path.split("/");
+    for (let i = 0; i < ancestors.length; i++)
+      state.expanded.add(ancestors.slice(0, i).join("/"));
     state.selected.clear();
     state.dirty.clear();
-    $("#folder-search").value = "";
+    state.artwork = undefined;
+    for (const track of page.tracks)
+      if (!track.error && selection.includes(track.path))
+        state.selected.add(track.path);
     $("#track-search").value = "";
     renderFolders();
     renderHeader();
     renderTracks();
     populateEditor();
+    if (options.restoreDraft) restoreDraft();
+    updateURL(historyMode);
+    persistDraft();
     document.title = `${state.path.split("/").at(-1) || "Music library"} · Tagsmith`;
   } catch (exception) {
     if (request === state.request) error(exception.message);
@@ -150,35 +194,119 @@ async function loadFolder(path = "", offset = 0, force = false) {
 
 function renderFolders() {
   const query = $("#folder-search").value.toLocaleLowerCase();
-  const folders = (state.page?.folders || []).filter((f) =>
-    f.name.toLocaleLowerCase().includes(query),
-  );
-  const container = $("#folders");
-  container.replaceChildren(
-    ...folders.map((folder) =>
+  const matches = (folder) =>
+    !query ||
+    folder.path.toLocaleLowerCase().includes(query) ||
+    (state.folders.get(folder.path) || []).some(matches);
+  const branch = (folder) => {
+    const children = state.folders.get(folder.path);
+    const expanded =
+      !state.filterCollapsed.has(folder.path) &&
+      (state.expanded.has(folder.path) ||
+        Boolean(query && children?.some(matches)));
+    const loading = state.loadingFolders.has(folder.path);
+    const leaf = children?.length === 0;
+    const toggle = node(
+      "button",
+      {
+        class: "folder-toggle",
+        "aria-label": `${expanded ? "Collapse" : "Expand"} ${folder.name}`,
+        "aria-expanded": String(expanded),
+        disabled: leaf || loading,
+        onclick: () => toggleFolder(folder.path, expanded),
+      },
+      leaf ? "" : expanded ? "▾" : "▸",
+    );
+    const row = node(
+      "div",
+      { class: `folder-row${state.path === folder.path ? " current" : ""}` },
+      toggle,
       node(
         "button",
         {
           class: "folder",
-          title: folder.name,
+          title: folder.path || "Music library",
+          "aria-current": state.path === folder.path ? "location" : null,
           onclick: () => loadFolder(folder.path),
         },
         node("span", { class: "folder-icon", "aria-hidden": "true" }),
         node("span", {}, folder.name),
       ),
+    );
+    const item = node("li", {}, row);
+    if (expanded) {
+      if (loading)
+        item.append(
+          node("p", { class: "tree-message", role: "status" }, "Loading…"),
+        );
+      else if (state.folderErrors.has(folder.path))
+        item.append(
+          node(
+            "p",
+            { class: "tree-message error-text", role: "alert" },
+            state.folderErrors.get(folder.path),
+          ),
+        );
+      else if (children?.length)
+        item.append(node("ul", {}, ...children.filter(matches).map(branch)));
+    }
+    return item;
+  };
+  $("#folders").replaceChildren(
+    node(
+      "ul",
+      { class: "folder-tree" },
+      branch({ name: "Music library", path: "" }),
     ),
   );
-  if (!folders.length)
-    container.append(
-      node(
-        "p",
-        { class: "muted" },
-        query ? "No matching folders." : "No subfolders here.",
-      ),
+  if (query && !(state.folders.get("") || []).some(matches))
+    $("#folders").append(
+      node("p", { class: "muted" }, "No matching loaded folders."),
     );
   $("#up-button").disabled = !state.path;
   $("#folder-location").textContent =
     state.path.split("/").at(-1) || "Library root";
+}
+
+async function toggleFolder(path, expanded = state.expanded.has(path)) {
+  if (expanded) {
+    state.expanded.delete(path);
+    if ($("#folder-search").value) state.filterCollapsed.add(path);
+    renderFolders();
+    focusFolderToggle(path);
+    return;
+  }
+  state.expanded.add(path);
+  state.filterCollapsed.delete(path);
+  if (!state.folders.has(path) || state.folderErrors.has(path)) {
+    state.loadingFolders.add(path);
+    state.folderErrors.delete(path);
+    renderFolders();
+    try {
+      const page = await api(`/api/folders?path=${encodeURIComponent(path)}`);
+      state.folders.set(page.path, page.folders);
+    } catch (exception) {
+      state.folderErrors.set(path, exception.message);
+    } finally {
+      state.loadingFolders.delete(path);
+    }
+  }
+  renderFolders();
+  // Keep keyboard focus on the disclosure after rebuilding the tree.
+  focusFolderToggle(path);
+}
+
+function focusFolderToggle(path) {
+  const row = [...document.querySelectorAll(".folder-row")].find(
+    (row) =>
+      row.querySelector(".folder")?.getAttribute("title") ===
+      (path || "Music library"),
+  );
+  if (row)
+    (row.querySelector(".folder-toggle").disabled
+      ? row.querySelector(".folder")
+      : row.querySelector(".folder-toggle")
+    ).focus({ preventScroll: true });
 }
 
 function renderHeader() {
@@ -205,17 +333,7 @@ function renderHeader() {
     : `${state.page.folders.length} folder${state.page.folders.length === 1 ? "" : "s"}. Open a folder to browse and edit its tracks.`;
   $("#track-count").textContent =
     `${state.page.total} track${state.page.total === 1 ? "" : "s"}`;
-  const image = $("#album-cover");
-  image.hidden = true;
-  image.onerror = () => {
-    image.hidden = true;
-  };
-  image.onload = () => {
-    image.hidden = false;
-  };
-  if (first)
-    image.src = `/api/cover?path=${encodeURIComponent(first.path)}&v=${first.revision}`;
-  else image.removeAttribute("src");
+  renderArtwork();
   $("#previous-page").disabled = state.offset === 0;
   $("#next-page").disabled =
     state.offset + state.page.limit >= state.page.total;
@@ -244,8 +362,11 @@ function changeSelection(track, toggle) {
     state.selected.add(track.path);
   }
   state.dirty.clear();
+  state.artwork = undefined;
   renderTracks();
   populateEditor();
+  updateURL("replace");
+  persistDraft();
 }
 
 function play(track) {
@@ -307,7 +428,12 @@ function renderTracks() {
               play(track);
             },
           },
-          track.tags.tracknumber[0]?.split("/")[0] || "▶",
+          node(
+            "span",
+            { class: "track-index", "aria-hidden": "true" },
+            track.tags.tracknumber[0]?.split("/")[0] || "—",
+          ),
+          node("span", { class: "track-play", "aria-hidden": "true" }, "▶"),
         ),
       ),
       node(
@@ -374,22 +500,25 @@ function populateEditor() {
     state.baseline[field] = input.value;
   }
   updateDirty();
+  renderArtwork();
 }
 
 function updateDirty() {
   for (const field of fields)
     $(`[name="${field}"]`).classList.toggle("dirty", state.dirty.has(field));
   $("#review-button").disabled =
-    !state.dirty.size || !state.selected.size || state.busy;
-  $("#reset-button").disabled = !state.dirty.size || state.busy;
-  $("#dirty-count").textContent = state.dirty.size
-    ? `(${state.dirty.size})`
-    : "";
+    (!state.dirty.size && state.artwork === undefined) ||
+    !state.selected.size ||
+    state.busy;
+  $("#reset-button").disabled =
+    (!state.dirty.size && state.artwork === undefined) || state.busy;
+  const count = state.dirty.size + (state.artwork !== undefined ? 1 : 0);
+  $("#dirty-count").textContent = count ? `(${count})` : "";
 }
 
 async function review(event) {
   event.preventDefault();
-  if (state.busy || !state.dirty.size) return;
+  if (state.busy || (!state.dirty.size && state.artwork === undefined)) return;
   state.busy = true;
   updateDirty();
   try {
@@ -404,6 +533,9 @@ async function review(event) {
         path: t.path,
         revision: t.revision,
         changes,
+        ...(state.artwork !== undefined
+          ? { artwork: state.artwork?.id ?? null }
+          : {}),
       })),
     });
     $("#review-summary").textContent =
@@ -418,6 +550,34 @@ async function review(event) {
           node("ins", {}, values.join("; ") || "Remove tag"),
         ),
       );
+      if ("artwork" in file) {
+        const thumbnail = (url, label) =>
+          node(
+            "button",
+            {
+              class: "artwork-thumbnail",
+              "aria-label": label,
+              onclick: () => showArtwork(url),
+            },
+            node("img", { src: url, alt: label }),
+          );
+        changes.push(
+          node(
+            "div",
+            { class: "review-change" },
+            node("strong", {}, "Cover artwork"),
+            file.artwork_before
+              ? thumbnail(
+                  `/api/cover?path=${encodeURIComponent(file.path)}&v=${file.revision}`,
+                  "View original cover",
+                )
+              : node("span", {}, "No embedded cover"),
+            file.artwork_after
+              ? thumbnail(file.artwork_after.url, "View replacement cover")
+              : node("span", {}, "Remove embedded cover"),
+          ),
+        );
+      }
       return node(
         "section",
         { class: "review-file" },
@@ -459,6 +619,8 @@ async function save() {
     const result = await api("/api/apply", { token: state.plan.token });
     state.plan = null;
     state.dirty.clear();
+    state.artwork = undefined;
+    clearDraft();
     $("#review-dialog").close();
     notify(
       `Saved ${result.count} track${result.count === 1 ? "" : "s"}. Originals backed up. Undo is in edit history.`,
@@ -525,9 +687,10 @@ async function showHistory() {
             node(
               "p",
               {},
-              `${f.path} · ${Object.keys(f.after)
-                .map((k) => labels[k])
-                .join(", ")}`,
+              `${f.path} · ${[
+                ...Object.keys(f.after).map((k) => labels[k]),
+                ...(f.artwork_changed ? ["Cover artwork"] : []),
+              ].join(", ")}`,
             ),
           ),
         );
@@ -567,6 +730,8 @@ async function undo(job) {
   try {
     const result = await api("/api/undo", { id: job.id });
     state.dirty.clear();
+    state.artwork = undefined;
+    clearDraft();
     notify(
       `Restored ${result.count} original file${result.count === 1 ? "" : "s"}.`,
     );
@@ -589,7 +754,10 @@ $("#root-button").addEventListener("click", () => loadFolder(""));
 $("#up-button").addEventListener("click", () =>
   loadFolder(state.path.split("/").slice(0, -1).join("/")),
 );
-$("#folder-search").addEventListener("input", renderFolders);
+$("#folder-search").addEventListener("input", () => {
+  state.filterCollapsed.clear();
+  renderFolders();
+});
 $("#track-search").addEventListener("input", renderTracks);
 $("#refresh-button").addEventListener("click", () =>
   loadFolder(state.path, state.offset),
@@ -609,8 +777,11 @@ $("#select-all").addEventListener("change", (event) => {
       .slice(0, 100)
       .forEach((t) => state.selected.add(t.path));
   state.dirty.clear();
+  state.artwork = undefined;
   renderTracks();
   populateEditor();
+  updateURL("replace");
+  persistDraft();
 });
 $("#tag-form").addEventListener("submit", review);
 $("#tag-form").addEventListener("input", (event) => {
@@ -620,10 +791,13 @@ $("#tag-form").addEventListener("input", (event) => {
     state.dirty.add(field);
   else state.dirty.delete(field);
   updateDirty();
+  persistDraft();
 });
 $("#reset-button").addEventListener("click", () => {
   state.dirty.clear();
+  state.artwork = undefined;
   populateEditor();
+  persistDraft();
 });
 $("#save-button").addEventListener("click", save);
 $("#history-button").addEventListener("click", showHistory);
@@ -638,7 +812,10 @@ document.querySelectorAll("dialog").forEach((dialog) =>
   }),
 );
 window.addEventListener("beforeunload", (event) => {
-  if (state.dirty.size || state.busy) {
+  if (
+    state.busy ||
+    (!state.draftSaved && (state.dirty.size || state.artwork !== undefined))
+  ) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -658,4 +835,315 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-loadFolder();
+function renderArtwork() {
+  const selected = selectedTracks();
+  const track = selected[0] || state.page?.tracks.find((track) => !track.error);
+  const image = $("#album-cover");
+  const url =
+    state.artwork === null
+      ? null
+      : state.artwork?.url ||
+        (track
+          ? `/api/cover?path=${encodeURIComponent(track.path)}&v=${track.revision}`
+          : null);
+  if (state.coverURL !== url) {
+    state.coverURL = url;
+    image.hidden = true;
+    $("#view-cover").disabled = true;
+    image.onload = () => {
+      image.hidden = false;
+      $("#view-cover").disabled = false;
+    };
+    image.onerror = () => {
+      image.hidden = true;
+      $("#view-cover").disabled = true;
+    };
+    if (url) image.src = url;
+    else image.removeAttribute("src");
+  }
+  $("#replace-cover").disabled = !selected.length || state.busy;
+  $("#remove-cover").disabled = !selected.length || state.busy;
+  $("#reset-cover").hidden = state.artwork === undefined;
+  $("#reset-cover").disabled = state.busy;
+  $("#artwork-status").textContent =
+    state.artwork === null
+      ? "Embedded artwork will be removed on save. Folder images are unchanged."
+      : state.artwork
+        ? `Replacement ready · ${state.artwork.width} × ${state.artwork.height} · ${selected.length} selected`
+        : selected.length
+          ? `JPEG or PNG, up to 8 MB. Applies to ${selected.length} selected track${selected.length === 1 ? "" : "s"}.`
+          : "Select tracks to edit embedded artwork.";
+}
+
+function showArtwork(url) {
+  $("#expanded-cover").src = url;
+  $("#artwork-dialog").showModal();
+}
+
+$("#view-cover").addEventListener("click", () => {
+  if (!$("#album-cover").hidden && state.coverURL) showArtwork(state.coverURL);
+});
+$("#replace-cover").addEventListener("click", () => $("#cover-upload").click());
+$("#remove-cover").addEventListener("click", () => {
+  state.artwork = null;
+  updateDirty();
+  renderArtwork();
+  persistDraft();
+});
+$("#reset-cover").addEventListener("click", () => {
+  state.artwork = undefined;
+  updateDirty();
+  renderArtwork();
+  persistDraft();
+});
+$("#cover-upload").addEventListener("change", async (event) => {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file || state.busy || !state.selected.size) return;
+  if (file.size > 8 * 1024 * 1024)
+    return error("Choose a JPEG or PNG up to 8 MB.");
+  state.busy = true;
+  updateDirty();
+  renderArtwork();
+  try {
+    const encoded = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result.split(",")[1]);
+      reader.onerror = () =>
+        reject(new Error("Could not read the selected image."));
+      reader.readAsDataURL(file);
+    });
+    state.artwork = await api("/api/artwork", { data: encoded });
+    error("");
+  } catch (exception) {
+    error(exception.message);
+  } finally {
+    state.busy = false;
+    updateDirty();
+    renderArtwork();
+    persistDraft();
+  }
+});
+
+function updateURL(mode = "replace") {
+  const url = new URL(location.href);
+  for (const name of ["folder", "offset", "track"])
+    url.searchParams.delete(name);
+  if (state.path) url.searchParams.set("folder", state.path);
+  if (state.offset) url.searchParams.set("offset", String(state.offset));
+  for (const track of selectedTracks())
+    url.searchParams.append("track", track.name);
+  if (url.href !== location.href)
+    history[mode === "push" ? "pushState" : "replaceState"](null, "", url);
+}
+
+function clearDraft() {
+  try {
+    sessionStorage.removeItem("tagsmith.draft");
+    state.draftSaved = true;
+  } catch {
+    state.draftSaved = false;
+  }
+}
+
+function persistDraft() {
+  if (!state.dirty.size && state.artwork === undefined) return clearDraft();
+  const draft = {
+    path: state.path,
+    offset: state.offset,
+    selected: [...state.selected],
+    revisions: Object.fromEntries(
+      selectedTracks().map((t) => [t.path, t.revision]),
+    ),
+    fields: Object.fromEntries(
+      [...state.dirty].map((field) => [field, $(`[name="${field}"]`).value]),
+    ),
+    artworkChanged: state.artwork !== undefined,
+    artwork: state.artwork ?? null,
+  };
+  try {
+    sessionStorage.setItem("tagsmith.draft", JSON.stringify(draft));
+    state.draftSaved = true;
+  } catch {
+    state.draftSaved = false;
+  }
+}
+
+function restoreDraft() {
+  try {
+    const draft = JSON.parse(
+      sessionStorage.getItem("tagsmith.draft") || "null",
+    );
+    if (
+      !draft ||
+      draft.path !== state.path ||
+      draft.offset !== state.offset ||
+      JSON.stringify([...state.selected].sort()) !==
+        JSON.stringify(draft.selected.sort())
+    )
+      return;
+    let stale = false;
+    for (const track of selectedTracks())
+      if (draft.revisions[track.path] !== track.revision) {
+        track.revision = draft.revisions[track.path];
+        stale = true;
+      }
+    for (const [field, value] of Object.entries(draft.fields))
+      if (fields.includes(field) && typeof value === "string") {
+        $(`[name="${field}"]`).value = value;
+        state.dirty.add(field);
+      }
+    if (draft.artworkChanged) state.artwork = draft.artwork;
+    updateDirty();
+    renderArtwork();
+    if (stale)
+      error(
+        "Files changed since this draft. Your draft is restored, but refresh the folder before saving to review the current files.",
+      );
+  } catch {
+    /* Ignore unavailable storage or a malformed draft. */
+  }
+}
+
+function loadURL() {
+  const params = new URL(location.href).searchParams;
+  const path = params.get("folder") || "";
+  const offset = Math.max(0, Number.parseInt(params.get("offset"), 10) || 0);
+  const selected = params
+    .getAll("track")
+    .slice(0, 100)
+    .map((name) => (path ? `${path}/${name}` : name));
+  return loadFolder(path, offset, true, {
+    selected,
+    history: "replace",
+    restoreDraft: true,
+  });
+}
+
+window.addEventListener("popstate", () => {
+  if (state.busy || !allowDiscard()) {
+    updateURL("push");
+    return;
+  }
+  loadURL();
+});
+
+function setupPanelResizers() {
+  const layout = $(".app-layout");
+  let preferred = {};
+  try {
+    preferred = JSON.parse(
+      localStorage.getItem("tagsmith.panelWidths") || "{}",
+    );
+  } catch {
+    /* Storage is optional. */
+  }
+  if (!preferred || typeof preferred !== "object") preferred = {};
+  const saveWidths = () => {
+    try {
+      localStorage.setItem("tagsmith.panelWidths", JSON.stringify(preferred));
+    } catch {
+      /* Storage is optional. */
+    }
+  };
+  const applyWidths = () => {
+    if (window.innerWidth <= 620) return;
+    const width = layout.clientWidth;
+    const editorVisible = window.innerWidth > 950;
+    const editorDefault =
+      window.innerWidth >= 1600 ? 360 : window.innerWidth <= 1150 ? 290 : 326;
+    const folderDefault =
+      window.innerWidth >= 1600
+        ? 260
+        : window.innerWidth <= 950
+          ? 190
+          : window.innerWidth <= 1150
+            ? 200
+            : 235;
+    const requestedFolder = Number.isFinite(preferred.folders)
+      ? preferred.folders
+      : folderDefault;
+    const requestedEditor = Number.isFinite(preferred.editor)
+      ? preferred.editor
+      : editorDefault;
+    const folderMax = Math.min(480, width - 360 - (editorVisible ? 260 : 0));
+    const folderWidth = Math.max(180, Math.min(requestedFolder, folderMax));
+    const editorMax = Math.min(560, width - folderWidth - 360);
+    const editorWidth = Math.max(260, Math.min(requestedEditor, editorMax));
+    layout.style.setProperty("--folder-width", `${folderWidth}px`);
+    layout.style.setProperty("--editor-width", `${editorWidth}px`);
+    document.querySelectorAll(".panel-resizer").forEach((handle) => {
+      const folders = handle.dataset.panel === "folders";
+      handle.setAttribute(
+        "aria-valuenow",
+        String(Math.round(folders ? folderWidth : editorWidth)),
+      );
+      handle.setAttribute(
+        "aria-valuemax",
+        String(Math.round(folders ? folderMax : editorMax)),
+      );
+    });
+  };
+  document.querySelectorAll(".panel-resizer").forEach((handle) => {
+    let drag = null;
+    const move = (event) => {
+      if (!drag) return;
+      const delta = event.clientX - drag.start;
+      preferred[handle.dataset.panel] =
+        drag.width + (handle.dataset.panel === "folders" ? delta : -delta);
+      applyWidths();
+    };
+    const finish = () => {
+      if (!drag) return;
+      drag = null;
+      document.body.classList.remove("resizing-panels");
+      preferred[handle.dataset.panel] = Number(
+        handle.getAttribute("aria-valuenow"),
+      );
+      saveWidths();
+    };
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      handle.focus();
+      handle.setPointerCapture(event.pointerId);
+      drag = {
+        start: event.clientX,
+        width: Number(handle.getAttribute("aria-valuenow")),
+      };
+      document.body.classList.add("resizing-panels");
+    });
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", finish);
+    handle.addEventListener("lostpointercapture", finish);
+    handle.addEventListener("pointercancel", finish);
+    handle.addEventListener("dblclick", () => {
+      delete preferred[handle.dataset.panel];
+      applyWidths();
+      saveWidths();
+    });
+    handle.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key))
+        return;
+      event.preventDefault();
+      const direction = handle.dataset.panel === "folders" ? 1 : -1;
+      const current = Number(handle.getAttribute("aria-valuenow"));
+      preferred[handle.dataset.panel] =
+        event.key === "Home"
+          ? Number(handle.getAttribute("aria-valuemin"))
+          : event.key === "End"
+            ? Number(handle.getAttribute("aria-valuemax"))
+            : current +
+              (event.key === "ArrowRight" ? 1 : -1) *
+                direction *
+                (event.shiftKey ? 40 : 10);
+      applyWidths();
+      saveWidths();
+    });
+  });
+  window.addEventListener("resize", applyWidths);
+  applyWidths();
+}
+
+setupPanelResizers();
+loadURL();
