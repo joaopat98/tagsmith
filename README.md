@@ -114,7 +114,58 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
   package owner must set the package visibility to public once to allow anonymous
   pulls. Repository visibility alone does not make the package public.
 
-## Editing and recovery
+## File management
+
+Choose **Manage files** beside Refresh to browse all regular files and folders
+in the current library location, including artwork and other non-audio files.
+Create folders, upload individual files or a folder tree, and move selected items
+or the current folder to Trash. The library root, hidden entries and symlinks
+cannot be selected directly. Folders containing symlinks or special files are
+rejected instead of following them outside the library.
+
+Uploads use 8 MiB chunks, with up to 500 files and 10 GiB per batch. They stage
+under `/data/uploads` before background publication into the music directory.
+Folder uploads preserve their paths. Existing filenames are never overwritten;
+publication uses a verified temporary file and an atomic no-overwrite hard link
+in the destination directory. The library filesystem must support hard links.
+New files and folders are writable by the configured container group.
+
+Deletion requires a review showing the paths, file count and total size. It first
+copies the complete selection to `/data/trash`, verifies checksums and checks for
+changes, then removes the original files. Enough data-disk space for that copy is
+required. Trash is outside the music library, so music scanners do not index it.
+Empty directories and sidecars, including hidden files inside a selected folder,
+are included. Library folders are removed only when empty, never by recursive
+deletion of a live directory: files that arrive during removal are retained.
+
+Use **Restore** to return a trash entry to its original path. Identical surviving
+files are retained; different existing files are never overwritten. Restored
+trash copies remain until **Permanently delete trash copy** is explicitly chosen.
+That action removes only the trash copy and does not change library files. There
+is no automatic expiration or permanent deletion of library selections.
+
+Copying, publication, restore and permanent trash cleanup run in the background.
+Their progress and failures appear in the file manager and survive restarts in
+the existing `/data/journal.sqlite3` journal. An upload needs its browser tab open
+until all chunks are sent; server-side processing can continue after that.
+Interrupted or failed operations retain staged uploads and trash copies. A batch
+can have published or removed some files before interruption; inspect its status
+and library before retrying. Trash copies made before a partial deletion can
+restore missing files without overwriting subsequent additions. Discarding a
+staged upload does not delete files already published into the library.
+
+Retain the full data directory and journal together. For manual crash recovery,
+trash paths mirror the library under `/data/trash/<operation-id>/files`, and
+upload manifests in the journal map `/data/uploads/<upload-id>/<index>` to their
+destinations. An abrupt kill can leave hidden `.tagsmith-upload-*` temporary files
+in destination folders; inspect the operation journal and retain the staged copy
+before removing such incomplete temporary files. File operations share the tag
+editor's write lock for publication and removal. Concurrent external writes are
+checked through revisions and checksums, but filesystem races with other tools
+cannot be eliminated completely. Uploads and restored files use the service UID
+and configured group; restore is not an ownership/ACL backup mechanism.
+
+## Tag editing and recovery
 
 - The folder sidebar is an expandable tree. Search scans folder names and paths
   throughout the library, including collapsed branches, and shows matches with
@@ -165,7 +216,7 @@ docker compose -f compose.yaml -f compose.dev.yaml up -d --build
 
 ## Scope of the first version
 
-Manual editing, expandable folders, resizable panels, folder-local filtering,
+File/folder uploads, recoverable deletion and restore, manual editing, expandable folders, resizable panels, folder-local filtering,
 pagination, embedded artwork editing, full-window artwork preview, audio preview,
 URL/draft restoration, review, durable history, and undo are implemented.
 Automatic MusicBrainz matching, renaming, recursive search, multi-user authentication, and

@@ -8,6 +8,7 @@ from werkzeug.exceptions import BadRequest, HTTPException
 
 from .library import Library
 from .store import Store
+from .fileops import FileManager
 from ._version import __version__
 
 
@@ -21,12 +22,14 @@ def create_app(music, data):
     store = Store(data_path, library)
     app.extensions["library"] = library
     app.extensions["store"] = store
+    manager = FileManager(store)
+    app.extensions["files"] = manager
 
     @app.before_request
     def protect_writes():
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             # A custom header plus JSON prevents cross-site form submission. No CORS is enabled.
-            if request.headers.get("X-Tagsmith-Request") != "1" or not request.is_json:
+            if request.headers.get("X-Tagsmith-Request") != "1" or (not request.is_json and request.endpoint != "file_chunk"):
                 raise BadRequest("Expected a Tagsmith JSON request")
             origin = request.headers.get("Origin")
             if origin and urlsplit(origin).netloc != request.host:
@@ -98,6 +101,59 @@ def create_app(music, data):
         if not isinstance(value, dict):
             raise BadRequest("Expected a JSON object")
         return value
+
+    @app.get('/api/files')
+    def file_listing():
+        return jsonify(manager.browse(request.args.get('path', '')))
+
+    @app.post('/api/files/folder')
+    def new_folder():
+        manager.mkdir(body().get('path'))
+        return jsonify(ok=True)
+
+    @app.post('/api/files/uploads')
+    def begin_file_upload():
+        payload = body()
+        value = manager.begin_upload(payload.get('path', ''), payload.get('files'))
+        return jsonify(id=value['id'])
+
+    @app.post('/api/files/uploads/<upload_id>/<int:index>')
+    def file_chunk(upload_id, index):
+        manager.chunk(upload_id, index, request.args.get('offset', type=int), request.content_length, request.stream)
+        return jsonify(ok=True)
+
+    @app.post('/api/files/uploads/<upload_id>/finish')
+    def finish_file_upload(upload_id):
+        return jsonify(manager.start('upload', upload_id)), 202
+
+    @app.post('/api/files/uploads/<upload_id>/discard')
+    def discard_file_upload(upload_id):
+        manager.discard_upload(upload_id)
+        return jsonify(ok=True)
+
+    @app.post('/api/files/delete-preview')
+    def preview_file_delete():
+        return jsonify(manager.preview_delete(body().get('paths')))
+
+    @app.post('/api/files/delete')
+    def delete_files():
+        return jsonify(manager.start('trash', body().get('token'))), 202
+
+    @app.get('/api/files/status')
+    def file_status():
+        import shutil
+        return jsonify(operations=manager.records('operation', 20),
+                       uploads=[u for u in manager.records('upload') if u['status'] not in {'complete', 'discarded'}],
+                       trash=[t for t in manager.records('trash') if t['status'] != 'purged'],
+                       trash_free=shutil.disk_usage(manager.data).free)
+
+    @app.post('/api/files/trash/<trash_id>/restore')
+    def restore_files(trash_id):
+        return jsonify(manager.start('restore', trash_id)), 202
+
+    @app.post('/api/files/trash/<trash_id>/purge')
+    def purge_files(trash_id):
+        return jsonify(manager.start('purge', trash_id)), 202
 
     @app.post("/api/artwork")
     def upload_artwork():
