@@ -42,7 +42,7 @@
       op.error?node("p",{class:"error-text",text:op.error+" Copies and staged files were retained. Some files may already have been added or removed; review before retrying."}):null)));
     if(!data.operations.length)$("#files-operations").textContent="No file operations yet.";
     $("#files-pending").replaceChildren(...data.uploads.map(upload=>node("div",{class:"file-operation"},
-      node("span",{text:upload.files.length+" files · "+size(upload.total)+" · "+upload.status}),
+      node("span",{text:upload.file_count+" files · "+size(upload.total)+" · "+upload.status}),
       button("Discard staged upload",async()=>{
         if(!confirm("Discard this staged upload? Files already added to the library will stay."))return;
         await api(`/api/files/uploads/${upload.id}/discard`,{});await poll();

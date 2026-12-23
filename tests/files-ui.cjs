@@ -22,7 +22,7 @@ const root=process.env.SOURCE_DIR||path.resolve(__dirname,'..');
      if(p==='/api/files/folder'){assert.equal(body.path,'Added folder');madeFolder=true;return json({ok:true});}
      if(p==='/api/files/uploads'){
       assert.equal(body.path,'Added folder');assert.equal(body.files[0].path,'song.flac');uploadBody=body;
-      uploads=[{id:'a'.repeat(32),created:1,files:body.files,total:12,status:'uploading'}];return json({id:'a'.repeat(32)});
+      uploads=[{id:'a'.repeat(32),created:1,file_count:body.files.length,total:12,status:'uploading'}];return json({id:'a'.repeat(32)});
      }
      if(p.endsWith('/finish')){hasFile=true;uploads=[];operations=[{id:'1'.repeat(32),action:'upload',status:'complete',processed:1}];return json(operations[0]);}
      if(p==='/api/files/delete-preview'){
