@@ -76,6 +76,9 @@ def test_folder_trash_restore_restart_and_permanent_delete(setup):
     assert operation['status'] == 'complete', operation
     assert not album.exists()
     trash_id = operation['id']
+    summary = client.get('/api/files/status').json['trash'][0]
+    assert summary['roots'] == ['Album']
+    assert 'items' not in summary  # Polling must not transfer whole folder manifests.
     assert (data / 'trash' / trash_id / 'files/Album/.notes').read_bytes() == b'preserve hidden sidecars too'
     # Metadata and restore survive a fresh app instance using the same journal.
     restarted = create_app(music, data); client = restarted.test_client()
@@ -169,6 +172,8 @@ def test_upload_conflict_after_staging_retains_both_versions(setup):
 def test_binary_upload_protection_and_early_finish(setup):
     app, client, music, data = setup
     result = post(client, '/api/files/uploads', {'files': [{'path': 'test.txt', 'size': 4}]}).json
+    summary = client.get('/api/files/status').json['uploads'][0]
+    assert summary['file_count'] == 1 and 'files' not in summary
     url = f"/api/files/uploads/{result['id']}/0?offset=0"
     assert client.post(url, data=b'test').status_code == 400
     assert client.post(url, data=b'test', headers={'X-Tagsmith-Request': '1', 'Origin': 'https://evil.example'}).status_code == 400

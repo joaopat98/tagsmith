@@ -143,8 +143,11 @@ def create_app(music, data):
     def file_status():
         import shutil
         return jsonify(operations=manager.records('operation', 20),
-                       uploads=[u for u in manager.records('upload') if u['status'] not in {'complete', 'discarded'}],
-                       trash=[t for t in manager.records('trash') if t['status'] != 'purged'],
+                       uploads=[dict(id=u['id'], created=u['created'], status=u['status'],
+                                     total=u['total'], file_count=len(u['files']))
+                                for u in manager.records('upload') if u['status'] not in {'complete', 'discarded'}],
+                       trash=[{k:t[k] for k in ['id', 'created', 'status', 'roots', 'total']}
+                              for t in manager.records('trash') if t['status'] != 'purged'],
                        trash_free=shutil.disk_usage(manager.data).free)
 
     @app.post('/api/files/trash/<trash_id>/restore')
