@@ -11,6 +11,7 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/app.css" />
     <script src="/static/app.js" defer></script>
+    <script src="/static/files.js" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#workspace">Skip to library</a>
@@ -137,6 +138,7 @@
             >
               Refresh
             </button>
+            <button id="manage-files-button" class="quiet">Manage files</button>
           </div>
           <div
             id="library-error"
@@ -344,6 +346,19 @@
       </p>
       <div id="history-content"></div>
       <p id="history-error" class="error-text" role="alert"></p>
+    </dialog>
+    <dialog id="files-dialog" aria-labelledby="files-title">
+      <div class="dialog-header"><h2 id="files-title">Manage library files</h2><button class="close-dialog" aria-label="Close file manager">×</button></div>
+      <nav class="file-actions" aria-label="File actions"><button id="files-up" class="quiet">Up</button><button id="files-root" class="quiet">Library root</button><button id="files-new-folder" class="quiet">New folder</button><button id="files-refresh" class="quiet">Refresh</button></nav>
+      <p id="files-location"></p>
+      <div class="file-actions"><label class="quiet file-picker">Upload files<input id="files-upload" type="file" multiple></label><label class="quiet file-picker">Upload folder<input id="files-folder-upload" type="file" webkitdirectory multiple></label><button id="files-delete" class="quiet">Move selection to Trash</button><button id="files-delete-folder" class="quiet">Move this folder to Trash</button></div>
+      <p class="muted">Uploads never overwrite existing files. Folder uploads preserve their structure. Up to 500 files and 10 GB per batch.</p>
+      <progress id="files-progress" max="100" value="0" hidden></progress><p id="files-message" role="status" aria-live="polite"></p>
+      <div id="files-list" class="managed-files"></div>
+      <h3>Background operations</h3><div id="files-operations"></div>
+      <h3>Unfinished uploads</h3><div id="files-pending"></div>
+      <h3>Trash</h3><p class="muted">Trash copies use the application data disk. Nothing expires automatically. Restore refuses to overwrite different files. Permanent deletion removes only the trash copy.</p><p id="files-trash-space" class="muted"></p><div id="files-trash"></div>
+      <p id="files-error" class="error-text" role="alert"></p>
     </dialog>
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </body>

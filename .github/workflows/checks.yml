@@ -18,6 +18,7 @@ jobs:
       - run: python -m pip install -e '.[test]'
       - run: pytest
       - run: node --check src/tagsmith/static/app.js
+      - run: node --check src/tagsmith/static/files.js
       - run: docker build -t tagsmith:test .
       - name: Smoke test container
         run: |
@@ -31,9 +32,15 @@ jobs:
           done
           curl -fsS http://127.0.0.1:8340/api/browse
           docker logs tagsmith-test
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f Dockerfile.tests -t tagsmith-ui-tests .
+      - run: docker run --rm --network none --shm-size=256m tagsmith-ui-tests
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: [test, browser]
     permissions:
       contents: write
       packages: write

@@ -9,3 +9,5 @@ demo-library/
 dist/
 build/
 *.log
+.test-tmp/
+node_modules/
